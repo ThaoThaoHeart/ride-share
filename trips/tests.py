@@ -1,10 +1,13 @@
+from django.urls import reverse
 from django.contrib.gis.geos import Point
 from django.test import TestCase
+from rest_framework.test import APITestCase
 
 from accounts.models import User
 from drivers.models import Driver
 from trips.models import Trip
 from trips.services import InvalidTripTransition, request_trip, transition_trip
+
 
 PICKUP = Point(-73.9776, 40.7527, srid=4326)
 DROPOFF = Point(-73.9654, 40.7829, srid=4326)
@@ -78,3 +81,44 @@ class TransitionTripTests(TestCase):
         trip.refresh_from_db()
         self.assertEqual(trip.status, Trip.Status.CANCELLED)
         
+    class TripApiTests(APITestCase):
+        def setUp(self):
+            self.rider = create_rider()
+            self.driver = create_driver("closer", Point(-73.9770, 40.7530, srid=4326))
+            self.list_url = reverse("trip-list-create")
+            self.request_body = {
+                "pickup": {"latitude": 40.7527, "longitude": -73.9776},
+                "dropoff": {"latitude": 40.7829, "longitude": -73.9654},
+            }
+
+        def test_rider_requests_trip(self):
+            self.client.force_authenticate(self.rider)
+            response = self.client.post(self.list_url, self.request_body, format="json")
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.data["status"], Trip.Status.MATCHED)
+
+        def test_driver_cannot_request_trip(self):
+            self.client.force_authenticate(self.driver.user)
+            response = self.client.post(self.list_url, self.request_body, format="json")
+            self.assertEqual(response.status_code, 403)
+
+        def test_rider_cannot_advance_trip(self):
+            trip = request_trip(self.rider, PICKUP, DROPOFF)
+            self.client.force_authenticate(self.rider)
+            response = self.client.post(
+                reverse("trip-transition", args=[trip.id]),
+                {"status": "driver_arriving"},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 403)
+
+        def test_driver_gets_error_for_invalid_transition(self):
+            trip = request_trip(self.rider, PICKUP, DROPOFF)
+            self.client.force_authenticate(self.driver.user)
+            response = self.client.post(
+                reverse("trip-transition", args=[trip.id]),
+                {"status": "completed"},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 400)
+            

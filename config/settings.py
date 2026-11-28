@@ -9,6 +9,7 @@ load_dotenv(BASE_DIR / ".env")
 AUTH_USER_MODEL = "accounts.User"
 
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+CELERY_BROKER_URL = os.environ["CELERY_BROKER_URL"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
