@@ -11,7 +11,8 @@ from trips.serializers import (
     TransitionTripSerializer,
     TripSerializer,
 )
-from trips.services import InvalidTripTransition, request_trip, transition_trip
+from trips.services import InvalidTripTransition, create_trip, transition_trip
+from trips.tasks import match_trip_task
 
 
 def to_point(coordinate):
@@ -34,11 +35,12 @@ class TripListCreateView(APIView):
             )
         serializer = RequestTripSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        trip = request_trip(
+        trip = create_trip(
             rider=request.user,
             pickup_location=to_point(serializer.validated_data["pickup"]),
             dropoff_location=to_point(serializer.validated_data["dropoff"]),
         )
+        match_trip_task.delay(trip.id)
         return Response(TripSerializer(trip).data, status=status.HTTP_201_CREATED)
 
 

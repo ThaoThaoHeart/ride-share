@@ -10,6 +10,13 @@ AUTH_USER_MODEL = "accounts.User"
 
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 CELERY_BROKER_URL = os.environ["CELERY_BROKER_URL"]
+ASGI_APPLICATION = "config.asgi.application"
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [os.environ["REDIS_URL"]]},
+    }
+}
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -20,6 +27,7 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    "daphne",
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -29,6 +37,7 @@ INSTALLED_APPS = [
 
     "django.contrib.gis",
     "rest_framework",
+    "channels",
     "accounts",
     "drivers",
     "trips",

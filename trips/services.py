@@ -14,18 +14,18 @@ ALLOWED_TRANSITIONS = {
     Trip.Status.CANCELLED: set(),
 }
 
+FINISHED_STATUSES = {Trip.Status.COMPLETED, Trip.Status.CANCELLED}
 
 class InvalidTripTransition(Exception):
     pass
 
 
-def request_trip(rider, pickup_location, dropoff_location):
-    trip = Trip.objects.create(
+def create_trip(rider, pickup_location, dropoff_location):
+    return Trip.objects.create(
         rider=rider,
         pickup_location=pickup_location,
         dropoff_location=dropoff_location,
     )
-    return match_trip(trip)
 
 
 def match_trip(trip):
@@ -55,5 +55,9 @@ def transition_trip(trip, new_status):
         )
     trip.status = target_status
     trip.save(update_fields=["status", "updated_at"])
+    if target_status in FINISHED_STATUSES and trip.driver_id:
+        trip.driver.is_available = True
+        trip.driver.save(update_fields=["is_available"])
     return trip
+    
     
