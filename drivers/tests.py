@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 from accounts.models import User
 from drivers.models import Driver
 from drivers.services import nearby_drivers
+from trips.services import create_trip, match_trip
 
 GRAND_CENTRAL = Point(-73.9776, 40.7527, srid=4326)
 
@@ -78,5 +79,55 @@ class DriverLocationViewTests(APITestCase):
             {"latitude": 200, "longitude": 0},
             format="json",
         )
+        self.assertEqual(response.status_code, 400)
+        
+class DriverAvailabilityViewTests(APITestCase):
+    def setUp(self):
+        self.driver_user = User.objects.create_user(
+            username="driver",
+            password="testpass123",
+            role=User.Role.DRIVER,
+        )
+        self.rider_user = User.objects.create_user(
+            username="rider",
+            password="testpass123",
+            role=User.Role.RIDER,
+        )
+        self.url = reverse("driver-availability")
+
+    def test_driver_goes_online(self):
+        Driver.objects.create(user=self.driver_user, is_available=False)
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.post(self.url, {"is_available": True}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Driver.objects.get(user=self.driver_user).is_available)
+
+    def test_driver_goes_offline(self):
+        Driver.objects.create(user=self.driver_user, is_available=True)
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.post(self.url, {"is_available": False}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Driver.objects.get(user=self.driver_user).is_available)
+
+    def test_rider_cannot_change_availability(self):
+        self.client.force_authenticate(self.rider_user)
+        response = self.client.post(self.url, {"is_available": True}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_driver_on_trip_cannot_go_online(self):
+        Driver.objects.create(
+            user=self.driver_user,
+            is_available=True,
+            location=Point(-73.9770, 40.7530, srid=4326),
+        )
+        match_trip(
+            create_trip(
+                self.rider_user,
+                Point(-73.9776, 40.7527, srid=4326),
+                Point(-73.9654, 40.7829, srid=4326),
+            )
+        )
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.post(self.url, {"is_available": True}, format="json")
         self.assertEqual(response.status_code, 400)
         
